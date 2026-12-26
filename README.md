@@ -1,4 +1,20 @@
-# rn-modal-already-presenting-repro
+# iOS: `<Modal>` doesn't appear while its view controller is already presenting
+
+Reproducer for a React Native 0.89.1 bug: a `<Modal>` rendered outside a presented view controller (a native-stack `presentation: 'modal'` screen, or the `Share` sheet) never appears. `visible` is `true`, `onShow` never fires, and UIKit logs `Attempt to present <RCTFabricModalHostViewController> on <RCTRootViewController> ... which is already presenting ...`.
+
+```sh
+cd ReproducerApp
+yarn install
+cd ios && bundle install && bundle exec pod install && cd ..
+yarn ios
+```
+
+- **Open native-stack modal**, then **Show the Modal**: status reads `Modal visible: true`, `onShow fired: false`, nothing appears.
+- **Open Share sheet, then show the Modal** (React Native only): the Modal is set visible 1.5 s after the sheet opens and doesn't appear.
+
+![Native-stack modal: Modal visible true, onShow fired false](screenshots/native-stack-modal.png)
+
+---
 
 ![Build](https://github.com/ajtosh77/rn-modal-already-presenting-repro/workflows/Pre%20Merge%20Checks/badge.svg)
 
@@ -7,10 +23,10 @@ This is your new React Native Reproducer project.
 # Reproducer TODO list
 
 - [x] 1. Create a new reproducer project.
-- [ ] 2. Git clone your repository locally.
-- [ ] 3. Edit the project to reproduce the failure you're seeing.
-- [ ] 4. Push your changes, so that Github Actions can run the CI.
-- [ ] 5. Make sure the repository is public and share the link with the issue you reported.
+- [x] 2. Git clone your repository locally.
+- [x] 3. Edit the project to reproduce the failure you're seeing.
+- [x] 4. Push your changes, so that Github Actions can run the CI.
+- [x] 5. Make sure the repository is public and share the link with the issue you reported.
 
 # How to use this Reproducer
 
