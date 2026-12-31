@@ -1,6 +1,6 @@
-# iOS: `<Modal>` doesn't appear while its view controller is already presenting
+# iOS: `<Modal>` doesn't call `onDismiss` when something else dismisses it
 
-Reproducer for a React Native 0.89.1 bug: a `<Modal>` rendered outside a presented view controller (a native-stack `presentation: 'modal'` screen, or the `Share` sheet) never appears. `visible` is `true`, `onShow` never fires, and UIKit logs `Attempt to present <RCTFabricModalHostViewController> on <RCTRootViewController> ... which is already presenting ...`.
+Reproducer for a React Native 0.89.1 bug: a `<Modal>` is showing when a native-stack `presentation: 'modal'` screen opens. react-native-screens dismisses the Modal's view controller to present its own. The Modal disappears, but `onDismiss` isn't called, so the app still has `visible={true}` for a Modal that is gone.
 
 ```sh
 cd ReproducerApp
@@ -9,10 +9,13 @@ cd ios && bundle install && bundle exec pod install && cd ..
 yarn ios
 ```
 
-- **Open native-stack modal**, then **Show the Modal**: status reads `Modal visible: true`, `onShow fired: false`, nothing appears.
-- **Open Share sheet, then show the Modal** (React Native only): the Modal is set visible 1.5 s after the sheet opens and doesn't appear.
+1. **Show the Modal**.
+2. In the Modal, **Open native-stack modal**. The Modal disappears.
+3. **Go back**. The status reads `Modal visible: true`, `onDismiss fired: false`, and **Show the Modal** does nothing, because `visible` is already `true`.
 
-![Native-stack modal: Modal visible true, onShow fired false](screenshots/native-stack-modal.png)
+![Modal visible: true, onDismiss fired: false, with no Modal on screen](screenshots/external-dismissal.png)
+
+The `main` branch has the reproducer for a different bug, [react/react-native#61339](https://github.com/react/react-native/issues/61339).
 
 ---
 

@@ -1,37 +1,22 @@
 /**
- * Reproducer: an iOS <Modal> never shows while the view controller it
- * presents from is already presenting another view controller.
+ * Reproducer: an iOS <Modal> that is dismissed by something else never calls
+ * `onDismiss`, so the app still has `visible={true}` for a Modal that is gone.
  *
- * The <Modal> below is rendered at the root of the app, next to the
- * navigator, the way apps mount an app-wide dialog. Its presenting view
- * controller is the root view controller. When that controller is already
- * presenting something that is not a React Native <Modal> (a native-stack
- * `presentation: 'modal'` screen, the Share sheet, a native SDK's sheet),
- * UIKit refuses the presentation:
+ * The <Modal> below is rendered at the root of the app, next to the navigator,
+ * and is showing. A native-stack `presentation: 'modal'` screen then opens.
+ * react-native-screens dismisses the Modal's view controller to present its
+ * own. The Modal disappears, but React Native doesn't notice: `onDismiss`
+ * isn't called and `visible` stays `true`.
  *
- *   Attempt to present <RCTFabricModalHostViewController> on
- *   <RCTRootViewController> (from <RCTRootViewController>) which is already
- *   presenting <...>.
- *
- * The Modal never appears and `onShow` never fires, while `visible` is true.
- *
- * Two ways to see it:
- *   1. "Open native-stack modal", then "Show the Modal" on that screen.
- *   2. "Open Share sheet, then show the Modal" (React Native only, no
- *      third-party code): the Modal is set visible 1.5 s after the Share sheet
- *      opens.
+ *   1. "Show the Modal".
+ *   2. In the Modal, "Open native-stack modal". The Modal disappears.
+ *   3. "Go back". The status reads "Modal visible: true, onDismiss fired:
+ *      false", and "Show the Modal" does nothing, because `visible` is already
+ *      true.
  */
 
-import React, {createContext, useContext, useEffect, useState} from 'react';
-import {
-  Button,
-  Modal,
-  Settings,
-  Share,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import React, {createContext, useContext, useState} from 'react';
+import {Button, Modal, StyleSheet, Text, View} from 'react-native';
 import {
   NavigationContainer,
   createNavigationContainerRef,
@@ -43,39 +28,22 @@ type Routes = {Home: undefined; Sheet: undefined};
 const Stack = createNativeStackNavigator<Routes>();
 const navigationRef = createNavigationContainerRef<Routes>();
 
-type DialogState = {
-  visible: boolean;
-  shown: boolean;
-  show: () => void;
-  hide: () => void;
-};
+type DialogState = {visible: boolean; dismissed: boolean; show: () => void};
 const DialogContext = createContext<DialogState | null>(null);
-const useDialog = () => useContext(DialogContext)!;
 
 function Status() {
-  const {visible, shown} = useDialog();
+  const {visible, dismissed} = useContext(DialogContext)!;
   return (
-    <Text testID="status" style={styles.status}>
-      {`Modal visible: ${visible}\nonShow fired: ${shown}`}
+    <Text style={styles.status}>
+      {`Modal visible: ${visible}\nonDismiss fired: ${dismissed}`}
     </Text>
   );
 }
 
 function HomeScreen() {
-  const {show} = useDialog();
+  const {show} = useContext(DialogContext)!;
   return (
     <View style={styles.screen}>
-      <Button
-        title="Open native-stack modal"
-        onPress={() => navigationRef.navigate('Sheet')}
-      />
-      <Button
-        title="Open Share sheet, then show the Modal"
-        onPress={() => {
-          Share.share({message: 'Reproducer'});
-          setTimeout(show, 1500);
-        }}
-      />
       <Button title="Show the Modal" onPress={show} />
       <Status />
     </View>
@@ -83,11 +51,10 @@ function HomeScreen() {
 }
 
 function SheetScreen() {
-  const {show} = useDialog();
   return (
     <View style={styles.screen}>
       <Text style={styles.title}>Native-stack modal</Text>
-      <Button title="Show the Modal" onPress={show} />
+      <Button title="Go back" onPress={() => navigationRef.goBack()} />
       <Status />
     </View>
   );
@@ -95,36 +62,17 @@ function SheetScreen() {
 
 export default function App() {
   const [visible, setVisible] = useState(false);
-  const [shown, setShown] = useState(false);
-  const dialog: DialogState = {
-    visible,
-    shown,
-    show: () => {
-      setShown(false);
-      setVisible(true);
-    },
-    hide: () => setVisible(false),
-  };
+  const [dismissed, setDismissed] = useState(false);
 
-  // Launch with `-autorun sheet` or `-autorun share` to run a scenario
-  // without tapping (simctl launch ... -autorun sheet).
-  useEffect(() => {
-    const autorun = Settings.get('autorun');
-    if (autorun === 'sheet') {
-      setTimeout(() => navigationRef.navigate('Sheet'), 1000);
-      setTimeout(dialog.show, 2500);
-    } else if (autorun === 'share') {
-      setTimeout(() => {
-        Share.share({message: 'Reproducer'});
-        setTimeout(dialog.show, 1500);
-      }, 1000);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const show = () => {
+    setDismissed(false);
+    setVisible(true);
+  };
+  const openSheet = () => navigationRef.navigate('Sheet');
 
   return (
     <SafeAreaProvider>
-      <DialogContext.Provider value={dialog}>
+      <DialogContext.Provider value={{visible, dismissed, show}}>
         <NavigationContainer ref={navigationRef}>
           <Stack.Navigator>
             <Stack.Screen name="Home" component={HomeScreen} />
@@ -141,12 +89,16 @@ export default function App() {
           transparent
           animationType="fade"
           visible={visible}
-          onShow={() => setShown(true)}
-          onRequestClose={dialog.hide}>
+          onDismiss={() => {
+            setDismissed(true);
+            setVisible(false);
+          }}
+          onRequestClose={() => setVisible(false)}>
           <View style={styles.scrim}>
             <View style={styles.dialog}>
               <Text style={styles.title}>The Modal is showing</Text>
-              <Button title="Close" onPress={dialog.hide} />
+              <Button title="Open native-stack modal" onPress={openSheet} />
+              <Button title="Close" onPress={() => setVisible(false)} />
             </View>
           </View>
         </Modal>
